@@ -51,7 +51,11 @@ export function proxy(request: NextRequest) {
   }
 
   if (pathname.startsWith("/api/")) {
-    if (!pathname.startsWith("/api/auth/") && !isAuthenticated(request)) {
+    const publicCameraCompanionRoute = request.method === "POST" &&
+      ["/api/camera/companion/frame", "/api/camera/companion/stop"].includes(pathname);
+    const cameraTokenRoute = request.method === "POST" &&
+      ["/api/camera/stop", "/api/camera/companion/frame", "/api/camera/companion/stop"].includes(pathname);
+    if (!pathname.startsWith("/api/auth/") && !publicCameraCompanionRoute && !isAuthenticated(request)) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
 
@@ -60,7 +64,7 @@ export function proxy(request: NextRequest) {
     const upstreamUrl = new URL(`${pathname}${request.nextUrl.search}`, target);
     const headers = new Headers(request.headers);
     headers.delete("cookie");
-    headers.delete("authorization");
+    if (!cameraTokenRoute) headers.delete("authorization");
     if (pathname !== "/api/auth/login" && pathname !== "/api/auth/logout") {
       headers.set("x-vphone-service-token", serviceToken);
     } else {

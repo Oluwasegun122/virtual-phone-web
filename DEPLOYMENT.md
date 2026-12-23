@@ -13,10 +13,18 @@ This is deployment configuration, not a deployed service. No Railway project, Ve
 | Worker offline behavior | Fails closed; API queue is in memory and requires one Railway API replica |
 | SQLite persistence | Requires a Railway Volume mounted at `/app/data` |
 | APK upload and file transfer | Unsupported in cloud-worker mode; local staging paths are not shared with the worker |
-| USB camera companion | Local-only; a phone connected to the browser's computer is not reachable by the cloud worker |
+| Android camera companion | HTTPS upload relay is implemented for cross-device use; real-phone/cloud verification is pending |
 | SMS and voice | Not integrated or tested; no provider credentials or number are configured |
 
 Do not set `NEXT_PUBLIC_API_URL` in the Vercel production environment. An empty value makes the browser use the same-origin authenticated proxy rather than contacting the API directly.
+
+## Cross-device dashboard and camera
+
+The deployed dashboard can be opened from Windows, Mac, or another computer after owner sign-in. The browser computer does not need the Android SDK or a USB connection. Emulator controls still depend on the separate worker PC being signed in, awake, and online.
+
+For Android camera preview, download the companion APK from the signed-in app's **Connection guide**. Open **Camera & QR**, create a pairing, and enter the generated upload URL and short-lived token in the companion. The Android phone needs internet access and camera permission; it can be on the same Wi-Fi as the browser computer, but this is not required. Camera frames travel over HTTPS through Vercel to the Railway API. The API holds only the latest frame in memory and does not store it on disk. Keep the companion foregrounded and stop the session when finished.
+
+This relay is not a LAN listener and does not inject the physical phone camera into apps inside the emulator. Never make the admin API or ADB ports publicly reachable. The downloadable APK and cloud path still require validation on a physical Android phone before being considered production-verified.
 
 ## Prerequisites
 

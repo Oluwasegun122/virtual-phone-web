@@ -17,17 +17,19 @@ describe("CameraPreview", () => {
 
   afterEach(() => cleanup());
 
-  it("pairs the USB phone and stops the bridge with its token", async () => {
+  it("pairs the cloud phone companion and stops the bridge with its token", async () => {
     vi.mocked(api).mockResolvedValueOnce({
       token: "camera-token",
-      endpoint: "http://127.0.0.1:3001/api/camera/frame",
+      endpoint: "https://dashboard.example/api/camera/companion/frame",
+      mode: "network",
       expiresInSeconds: 120,
     });
     vi.mocked(api).mockResolvedValueOnce({ stopped: true });
 
     render(<CameraPreview />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair USB phone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair phone camera" }));
     expect(await screen.findByText("camera-token")).toBeInTheDocument();
+    expect(screen.getByText("https://dashboard.example/api/camera/companion/frame")).toBeInTheDocument();
     await waitFor(() => expect(apiBlob).toHaveBeenCalledWith("/api/camera/frame", "image/jpeg"));
 
     fireEvent.click(screen.getByRole("button", { name: "Stop camera" }));
@@ -35,7 +37,7 @@ describe("CameraPreview", () => {
       method: "POST",
       headers: { Authorization: "Bearer camera-token" },
     }));
-    expect(await screen.findByText("Camera session stopped and the USB reverse mapping was removed.")).toBeInTheDocument();
+    expect(await screen.findByText("Camera session stopped.")).toBeInTheDocument();
   });
 
   it("does not automatically open QR content", () => {

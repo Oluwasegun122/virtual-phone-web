@@ -27,6 +27,8 @@ Leave `NEXT_PUBLIC_API_URL` unset in production. The server-side proxy validates
 
 For Railway, Linux/KVM worker, security, and capability setup, follow the backend repository's [deployment guide](https://github.com/Oluwasegun122/virtual-phone/blob/master/DEPLOYMENT.md).
 
+After sign-in, use the app's **Connection guide** for the downloadable Android camera companion and cross-device setup. The camera companion relays frames over HTTPS; the browser computer and Android phone do not need to be on the same Wi-Fi, but the phone must have internet access.
+
 ## Verification status
 
 Automated frontend tests and a local production build pass in the source workspace. Vercel deployment and remote-worker browser operation have not yet been tested. SMS and voice are not implemented.

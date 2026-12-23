@@ -58,8 +58,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/create" className="nav-link"><span aria-hidden="true">＋</span> Create phone</Link>
           <Link href="/capabilities" className="nav-link"><span aria-hidden="true">◇</span> Capabilities</Link>
           <Link href="/camera" className="nav-link"><span aria-hidden="true">▣</span> Camera &amp; QR</Link>
+          <Link href="/guide" className="nav-link"><span aria-hidden="true">ⓘ</span> Connection guide</Link>
         </nav>
-        <div className="sidebar-footer">Local emulator workspace</div>
+        <div className="sidebar-footer">Cross-device workspace</div>
       </aside>
       <div className="app-content">
         <header className="topbar">

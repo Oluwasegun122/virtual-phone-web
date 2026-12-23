@@ -6,6 +6,7 @@ import { api, apiBlob } from "../lib/api";
 interface PairResponse {
   token: string;
   endpoint: string;
+  mode: "usb" | "network";
   expiresInSeconds: number;
 }
 
@@ -16,7 +17,7 @@ type BarcodeDetectorLike = {
 type BarcodeDetectorConstructor = new (options: { formats: string[] }) => BarcodeDetectorLike;
 
 export function CameraPreview() {
-  const [token, setToken] = useState<string | null>(null);
+  const [pairing, setPairing] = useState<PairResponse | null>(null);
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [frameMs, setFrameMs] = useState<number | null>(null);
   const [fps, setFps] = useState(0);
@@ -26,9 +27,10 @@ export function CameraPreview() {
   const image = useRef<HTMLImageElement>(null);
   const previousFrameAt = useRef<number | null>(null);
   const inFlight = useRef(false);
+  const token = pairing?.token;
 
   useEffect(() => {
-    if (!token) return;
+    if (!pairing) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -66,7 +68,7 @@ export function CameraPreview() {
       active = false;
       clearTimeout(timer);
     };
-  }, [token]);
+  }, [pairing]);
 
   useEffect(() => () => {
     if (frameUrl) URL.revokeObjectURL(frameUrl);
@@ -77,8 +79,10 @@ export function CameraPreview() {
     setNotice("");
     try {
       const result = await api<PairResponse>("/api/camera/pair", { method: "POST", body: "{}" });
-      setToken(result.token);
-      setNotice("USB bridge ready. Open the companion on your Android phone and enter this pairing token.");
+      setPairing(result);
+      setNotice(result.mode === "network"
+        ? "Secure cloud pairing is ready. Enter the connection details below in the companion app."
+        : "USB pairing is ready. Enter the connection details below in the companion app.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not pair the camera companion.");
     } finally {
@@ -87,20 +91,20 @@ export function CameraPreview() {
   };
 
   const stop = async () => {
-    if (!token) return;
+    if (!pairing) return;
     setBusy(true);
     try {
       await api("/api/camera/stop", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      setToken(null);
+      setPairing(null);
       setFrameUrl((previous) => {
         if (previous) URL.revokeObjectURL(previous);
         return null;
       });
       setQrValue("");
-      setNotice("Camera session stopped and the USB reverse mapping was removed.");
+      setNotice("Camera session stopped.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not stop the camera session.");
     } finally {
@@ -129,9 +133,9 @@ export function CameraPreview() {
     <div>
       <header className="page-heading">
         <div>
-          <div className="eyebrow">On-demand USB camera bridge</div>
+          <div className="eyebrow">On-demand phone camera bridge</div>
           <h1>Camera &amp; QR</h1>
-          <p>Preview the linked phone’s camera in this browser and scan a QR code only when you choose.</p>
+          <p>Preview your Android phone’s camera in this browser and scan a QR code only when you choose.</p>
         </div>
       </header>
       <div className="camera-layout">
@@ -139,15 +143,15 @@ export function CameraPreview() {
           <div className="camera-preview">
             {frameUrl
               ? <img ref={image} src={frameUrl} alt="Live camera preview from the paired Android phone" />
-              : <div className="camera-empty"><span aria-hidden="true">▣</span><strong>{token ? "Waiting for companion" : "Camera not connected"}</strong><span>Frames appear here while the companion is open and streaming.</span></div>}
+              : <div className="camera-empty"><span aria-hidden="true">▣</span><strong>{pairing ? "Waiting for companion" : "Camera not connected"}</strong><span>Frames appear here while the companion is open and streaming.</span></div>}
           </div>
           <div className="viewer-caption">
-            <span>{frameUrl ? "USB camera preview" : token ? "Pairing is ready" : "No active camera session"}</span>
+            <span>{frameUrl ? "Phone camera preview" : pairing ? "Pairing is ready" : "No active camera session"}</span>
             <span className="frame-badge">{frameUrl ? `${fps.toFixed(1)} fps · ${frameMs} ms` : "— fps · — ms"}</span>
           </div>
           <div className="camera-actions">
-            {!token
-              ? <button className="button" type="button" onClick={() => void pair()} disabled={busy}>{busy ? "Pairing…" : "Pair USB phone"}</button>
+            {!pairing
+              ? <button className="button" type="button" onClick={() => void pair()} disabled={busy}>{busy ? "Pairing…" : "Pair phone camera"}</button>
               : <button className="button button-danger" type="button" onClick={() => void stop()} disabled={busy}>{busy ? "Stopping…" : "Stop camera"}</button>}
             <button className="button button-secondary" type="button" onClick={() => void scanQr()} disabled={!frameUrl}>Scan current frame for QR</button>
           </div>
@@ -156,14 +160,23 @@ export function CameraPreview() {
         </section>
         <aside className="camera-help surface-card">
           <h2>Connect your phone</h2>
-          <ol>
-            <li>Connect one Android phone by USB and authorize its ADB prompt.</li>
-            <li>Choose <strong>Pair USB phone</strong> here. The API creates a fixed port reverse to loopback.</li>
-            <li>Open the companion app on your phone, enter the pairing token, then start the preview.</li>
-            <li>Use <strong>Stop camera</strong> when finished. The preview is not stored.</li>
-          </ol>
-          {token && <div className="field camera-token"><span className="field-label">Companion pairing token</span><code>{token}</code><span className="field-hint">Only use this on your own USB-connected phone. It expires if no frame arrives within two minutes.</span></div>}
-          <p className="field-hint">The API remains on 127.0.0.1. USB ADB reverse is used; there is no LAN listener, cloud relay, background capture, or emulator-camera injection.</p>
+          {pairing?.mode === "network" ? <ol>
+            <li>Download and install the <a href="/downloads/vatural-camera-bridge.apk">Android camera companion APK</a> on your phone.</li>
+            <li>Choose <strong>Pair phone camera</strong>, then enter the upload URL and one-time token below in the companion.</li>
+            <li>Allow camera permission and start preview. Keep the companion open in the foreground; your phone needs internet access.</li>
+            <li>Use <strong>Stop camera</strong> here or in the companion when finished.</li>
+          </ol> : <ol>
+            <li>Connect one Android phone to this computer by USB and authorize its ADB prompt.</li>
+            <li>Choose <strong>Pair phone camera</strong> here.</li>
+            <li>Open the companion app on your phone, enter the upload URL and one-time token below, then start preview.</li>
+            <li>Use <strong>Stop camera</strong> when finished.</li>
+          </ol>}
+          {pairing && <div className="field camera-token">
+            <span className="field-label">Companion upload URL</span><code>{pairing.endpoint}</code>
+            <span className="field-label">One-time pairing token</span><code>{pairing.token}</code>
+            <span className="field-hint">Enter these two values only in your own companion app. Pairing expires if no frame arrives within two minutes. Frames are held in memory and not saved.</span>
+          </div>}
+          <p className="field-hint">The signed-in dashboard works from Windows, Mac, or another computer. In cloud mode, the phone sends frames over HTTPS through the dashboard to the API, so same Wi-Fi is not required (internet access is). The API stores only the latest frame in memory. Camera access stops when the companion leaves the foreground. This preview is not injected into emulator apps.</p>
         </aside>
       </div>
     </div>

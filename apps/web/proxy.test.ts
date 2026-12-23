@@ -65,6 +65,37 @@ describe("public deployment proxy", () => {
     expect(response.headers.get("x-middleware-request-authorization")).toBeNull();
   });
 
+  it("allows only scoped companion uploads without a browser session", () => {
+    const upload = proxy(new NextRequest("https://dashboard.example/api/camera/companion/frame", {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", authorization: "Bearer one-time-token" },
+      body: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+    }));
+    const status = proxy(new NextRequest("https://dashboard.example/api/camera/companion/frame"));
+
+    expect(upload.status).toBe(200);
+    expect(upload.headers.get("x-middleware-rewrite"))
+      .toBe("https://api.example/api/camera/companion/frame");
+    expect(upload.headers.get("x-middleware-request-x-vphone-service-token"))
+      .toBe(serviceSecret);
+    expect(upload.headers.get("x-middleware-request-authorization"))
+      .toBe("Bearer one-time-token");
+    expect(status.status).toBe(401);
+  });
+
+  it("preserves the camera stop token only after validating the browser session", () => {
+    const request = new NextRequest("https://dashboard.example/api/camera/stop", {
+      method: "POST",
+      headers: { authorization: "Bearer one-time-token" },
+    });
+    request.cookies.set("vphone_session", createAdminSession(sessionSecret));
+    const response = proxy(request);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-request-authorization")).toBe("Bearer one-time-token");
+    expect(response.headers.get("x-middleware-request-x-vphone-service-token")).toBe(serviceSecret);
+  });
+
   it("does not add the private service token to login requests", () => {
     const response = proxy(new NextRequest("https://dashboard.example/api/auth/login", {
       method: "POST",

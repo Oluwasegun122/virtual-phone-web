@@ -320,6 +320,14 @@ p { color: var(--text-muted); }
 .camera-token code, .qr-result code { overflow-wrap: anywhere; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-muted); color: var(--text); font-size: var(--font-xs); }
 .qr-result { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
 .qr-result > strong { font-size: var(--font-sm); }
+.guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.guide-card { display: grid; align-content: start; justify-items: start; gap: var(--space-3); padding: var(--space-5); }
+.guide-card h2, .guide-notice h2 { margin: 0; }
+.guide-card p, .guide-notice li { color: var(--text-muted); font-size: var(--font-sm); }
+.guide-card ol, .guide-notice ul { display: grid; gap: var(--space-2); padding-left: 1.3rem; color: var(--text-muted); font-size: var(--font-sm); }
+.guide-card .field-hint { margin: 0; }
+.guide-notice { margin-top: var(--space-5); padding: var(--space-5); }
+.guide-notice ul { margin-bottom: 0; }
 .login-page { display: grid; min-height: calc(100vh - 160px); place-items: center; }
 .login-card { width: min(100%, 440px); padding: clamp(24px, 5vw, 40px); }
 .login-form { display: grid; gap: var(--space-4); margin-top: var(--space-5); }
@@ -352,7 +360,7 @@ p { color: var(--text-muted); }
   .device-card { grid-template-columns: 1fr auto; gap: var(--space-2); padding: var(--space-4); }
   .device-last-activity { grid-column: 1 / -1; }
   .device-actions { grid-column: 1 / -1; }
-  .form-layout, .viewer-layout, .camera-layout { grid-template-columns: 1fr; }
+  .form-layout, .viewer-layout, .camera-layout, .guide-grid { grid-template-columns: 1fr; }
   .form-aside { grid-row: 1; }
   .page-heading, .detail-heading { align-items: flex-start; flex-direction: column; }
   .detail-controls { justify-content: flex-start; }
