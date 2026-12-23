@@ -42,7 +42,9 @@ describe("Dashboard key states", () => {
 
     expect(await screen.findByText(/API unavailable: network down/)).toBeInTheDocument();
     expect(screen.getByText(/Retrying in 10 seconds/)).toBeInTheDocument();
-    expect(interval).toHaveBeenCalledWith(expect.any(Function), 10_000);
+    await waitFor(() => {
+      expect(interval.mock.calls.some(([, delay]) => delay === 10_000)).toBe(true);
+    });
   });
 
   it("does not warn about a blocked new-start gate while a device is already running", async () => {
