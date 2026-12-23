@@ -1,0 +1,17 @@
+node_modules/
+dist/
+logs/
+.env
+*.log
+.next/
+coverage/
+data/
+*.tsbuildinfo
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+apps/mobile-camera/.gradle/
+apps/mobile-camera/**/build/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
