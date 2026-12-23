@@ -248,6 +248,7 @@ p { color: var(--text-muted); }
 .toast { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: 13px 15px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 15%); }
 .toast.success { border-left: 4px solid var(--success); }
 .toast.error { border-left: 4px solid var(--danger); }
+.toast.info { border-left: 4px solid var(--accent); }
 .toast-message { color: var(--text); font-size: var(--font-sm); }
 .toast-close { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 1.2rem; }
 

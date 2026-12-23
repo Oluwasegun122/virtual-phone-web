@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../lib/api";
+import {
+  waitForHostReadiness,
+  type HostReadiness,
+} from "../../lib/worker-readiness";
 
 interface Choice { id: string; name: string; installed?: boolean }
 
@@ -12,25 +16,46 @@ export default function CreatePhone() {
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: "success" | "error" | "info" } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api<{ profiles: Choice[] }>("/api/profiles"),
-      api<{ systemImages: Choice[] }>("/api/system-images"),
-    ]).then(([profileResult, imageResult]) => {
-      if (!active) return;
-      setProfiles(profileResult.profiles);
-      setImages(imageResult.systemImages.filter((image) => image.installed));
-    }).catch((caught) => {
-      if (active) setLoadingError(caught instanceof Error ? caught.message : "Could not load create options.");
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadingError("");
+    void (async () => {
+      try {
+        await waitForHostReadiness(
+          () => api<HostReadiness>("/api/host"),
+          "worker",
+          (message) => { if (active) setProgress(message); },
+          { signal: controller.signal },
+        );
+        if (!active) return;
+        const [profileResult, imageResult] = await Promise.all([
+          api<{ profiles: Choice[] }>("/api/profiles"),
+          api<{ systemImages: Choice[] }>("/api/system-images"),
+        ]);
+        if (!active) return;
+        setProfiles(profileResult.profiles);
+        setImages(imageResult.systemImages.filter((image) => image.installed));
+        setProgress("");
+      } catch (caught) {
+        if (active) {
+          setLoadingError(caught instanceof Error ? caught.message : "Could not load create options.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [loadAttempt]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -59,6 +84,13 @@ export default function CreatePhone() {
 
     setSubmitting(true);
     try {
+      setProgress("");
+      await waitForHostReadiness(
+        () => api<HostReadiness>("/api/host"),
+        "create",
+        setProgress,
+      );
+      setProgress("Resources ready. Creating your phone…");
       await api("/api/devices", { method: "POST", body: JSON.stringify(input) });
       setToast({ message: "Your phone was created.", tone: "success" });
       formElement.reset();
@@ -66,6 +98,7 @@ export default function CreatePhone() {
       setToast({ message: caught instanceof Error ? caught.message : "Could not create phone.", tone: "error" });
     } finally {
       setSubmitting(false);
+      setProgress("");
     }
   };
 
@@ -73,11 +106,11 @@ export default function CreatePhone() {
     <div>
       {toast && <div className="toast-stack" role="status" aria-live="polite"><div className={`toast ${toast.tone}`}><span className="toast-message">{toast.message}</span><button className="toast-close" aria-label="Dismiss notification" onClick={() => setToast(null)}>×</button></div></div>}
       <header className="page-heading">
-        <div><div className="eyebrow">Device setup</div><h1>Create a phone</h1><p>Choose an installed Android image and profile for a local virtual device.</p></div>
+        <div><div className="eyebrow">Device setup</div><h1>Create a phone</h1><p>Choose an installed Android image and profile. Your connected worker provisions the virtual device.</p></div>
         <Link className="button button-secondary" href="/">Back to dashboard</Link>
       </header>
-      {loading ? <div className="form-layout" aria-label="Loading phone setup options"><div className="skeleton-card"><div className="skeleton skeleton-line" /><div className="skeleton skeleton-line" /></div><div className="skeleton-card" /></div>
-        : loadingError ? <div className="empty-state"><h2>Setup options unavailable</h2><p>{loadingError}</p><Link className="button button-secondary" href="/">Return to dashboard</Link></div>
+      {loading ? <div className="form-layout" aria-label="Loading phone setup options" aria-busy="true"><div className="skeleton-card"><div className="skeleton skeleton-line" /><div className="skeleton skeleton-line" />{progress && <p role="status">{progress}</p>}</div><div className="skeleton-card" /></div>
+        : loadingError ? <div className="empty-state"><h2>Setup options unavailable</h2><p>{loadingError}</p><button className="button button-secondary" type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</button><Link className="button button-secondary" href="/">Return to dashboard</Link></div>
           : <form className="form-layout" onSubmit={submit} noValidate>
             <section className="form-card">
               <h2>Phone details</h2>
@@ -117,7 +150,8 @@ export default function CreatePhone() {
                   {fieldErrors.notes && <span id="notes-error" className="field-error">{fieldErrors.notes}</span>}
                 </div>
               </div>
-              <div className="form-actions"><button className="button" type="submit" disabled={submitting}>{submitting ? "Creating…" : "Create phone"}</button></div>
+              {progress && <p className="field-hint" role="status" aria-live="polite">{progress}</p>}
+              <div className="form-actions"><button className="button" type="submit" disabled={submitting}>{submitting ? (progress ? "Waiting…" : "Creating…") : "Create phone"}</button></div>
             </section>
             <aside className="form-aside">
               <h2>Before you create</h2>

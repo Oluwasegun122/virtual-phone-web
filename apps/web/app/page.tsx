@@ -3,21 +3,22 @@
 import { useEffect, useState } from "react";
 import { api, type Device } from "../lib/api";
 import { DeviceCard } from "../components/DeviceCard";
+import {
+  waitForHostReadiness,
+  type HostReadiness,
+} from "../lib/worker-readiness";
 
-interface HostInfo {
+interface HostInfo extends HostReadiness {
   ram: { availableMb: number; freeMb: number; totalMb: number };
-  disk: { freeMb: number };
-  thresholds: { freeRamMb: number; freeDiskMb: number; maxConcurrentDevices: number };
-  startAllowed: boolean;
-  reason: string | null;
 }
 
 export default function Dashboard() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [host, setHost] = useState<HostInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: "success" | "error" | "info" } | null>(null);
   const [apiUnavailable, setApiUnavailable] = useState(false);
+  const [workerOffline, setWorkerOffline] = useState(false);
   const load = async () => {
     try {
       const [deviceResult, hostResult] = await Promise.all([
@@ -26,6 +27,7 @@ export default function Dashboard() {
       ]);
       setDevices(deviceResult.devices);
       setHost(hostResult);
+      setWorkerOffline(hostResult.worker?.online === false);
       setApiUnavailable(false);
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : "Connection failed.";
@@ -38,14 +40,28 @@ export default function Dashboard() {
   useEffect(() => { void load(); }, []);
   useEffect(() => {
     const transitioning = devices.some((device) => device.status === "starting" || device.status === "stopping");
-    if (!apiUnavailable && !transitioning) return;
+    if (!apiUnavailable && !transitioning && !workerOffline) return;
     const timer = setInterval(() => void load(), apiUnavailable ? 10_000 : 3_000);
     return () => clearInterval(timer);
-  }, [apiUnavailable, devices]);
+  }, [apiUnavailable, devices, workerOffline]);
 
-  const action = async (device: Device, kind: "start" | "stop" | "restart" | "delete") => {
+  const action = async (
+    device: Device,
+    kind: "start" | "stop" | "restart" | "delete",
+    onProgress: (message: string) => void,
+  ) => {
     if (kind === "delete" && !window.confirm(`Delete ${device.name}?`)) return;
     try {
+      if (kind === "start" || kind === "restart") {
+        await waitForHostReadiness(
+          () => api<HostInfo>("/api/host"),
+          "start",
+          (message) => {
+            onProgress("Waiting…");
+            setToast({ message, tone: "info" });
+          },
+        );
+      }
       if (kind === "delete") await api(`/api/devices/${device.id}`, { method: "DELETE" });
       else await api(`/api/devices/${device.id}/${kind}`, { method: "POST", body: "{}" });
       setToast({ message: `${device.name}: ${kind} request accepted.`, tone: "success" });
@@ -73,7 +89,7 @@ export default function Dashboard() {
     <div>
       {toast && <div className="toast-stack" role="status" aria-live="polite"><div className={`toast ${toast.tone}`}><span className="toast-message">{toast.message}{apiUnavailable && " Retrying in 10 seconds."}</span><button className="toast-close" aria-label="Dismiss notification" onClick={() => setToast(null)}>×</button></div></div>}
       <header className="page-heading">
-        <div><div className="eyebrow">Workspace</div><h1>Your devices</h1><p>Manage your local Android phones and check host capacity at a glance.</p></div>
+        <div><div className="eyebrow">Workspace</div><h1>Your devices</h1><p>Manage Android phones on your connected worker and check its capacity at a glance.</p></div>
         <a className="button" href="/create"><span aria-hidden="true">＋</span> Create phone</a>
       </header>
       <section className="stat-grid" aria-label="Device totals">
@@ -83,7 +99,7 @@ export default function Dashboard() {
         <StatCard label="Needs attention" value={totals.error} icon="error" tone="red" />
       </section>
       {host && <section className="surface-card host-card" aria-label="Host capacity">
-        <div className="host-card-header"><span className="host-card-title">Host capacity</span><span className={`status-badge ${host.startAllowed ? "running" : "starting"}`}>{host.startAllowed ? "Ready for new starts" : "Capacity constrained"}</span></div>
+        <div className="host-card-header"><span className="host-card-title">Host capacity</span><span className={`status-badge ${host.worker?.online === false ? "error" : host.startAllowed ? "running" : "starting"}`}>{host.worker?.online === false ? "PC worker offline" : host.startAllowed ? "Ready for new starts" : "Capacity constrained"}</span></div>
         <div className="host-card-metrics">
           <span>{host.ram.availableMb} MB available RAM</span>
           <span>{host.ram.freeMb} MB free RAM</span>
@@ -91,14 +107,14 @@ export default function Dashboard() {
         </div>
         <div className={`gate-copy${!host.startAllowed && canStartDevice ? " blocked" : ""}`}>
           <strong>Start gate (applies to new starts):</strong> RAM {host.thresholds.freeRamMb} MB · disk {host.thresholds.freeDiskMb} MB · max {host.thresholds.maxConcurrentDevices} device
-          <div>{startGateMessage}</div>
+          <div>{host.worker?.online === false ? "The worker must be running on your PC. Configure it to start automatically when you sign in; then create and start phones from this page." : startGateMessage}</div>
         </div>
       </section>}
       <section aria-labelledby="devices-heading">
         <div className="section-heading"><h2 id="devices-heading">All devices</h2>{!loading && <span className="device-subtitle">{devices.length} {devices.length === 1 ? "phone" : "phones"}</span>}</div>
         {loading ? <div className="device-list" aria-label="Loading devices"><div className="skeleton-row"><div className="skeleton skeleton-line" /></div><div className="skeleton-row"><div className="skeleton skeleton-line" /></div></div>
           : devices.length === 0
-            ? <div className="empty-state"><div className="empty-illustration" aria-hidden="true">▯</div><h2>No phones yet</h2><p>Create a virtual Android phone to get started. Your devices stay local to this machine.</p><a className="button" href="/create">Create your first phone</a></div>
+            ? <div className="empty-state"><div className="empty-illustration" aria-hidden="true">▯</div><h2>No phones yet</h2><p>Create a virtual Android phone to get started. Phones run on your connected worker.</p><a className="button" href="/create">Create your first phone</a></div>
             : <div className="device-list">{devices.map((device) => <DeviceCard key={device.id} device={device} onAction={action} />)}</div>}
       </section>
     </div>

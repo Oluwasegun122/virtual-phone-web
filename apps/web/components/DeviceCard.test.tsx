@@ -26,6 +26,10 @@ describe("DeviceCard", () => {
     const action = vi.fn();
     render(<DeviceCard device={{ ...base, status: "stopped" }} onAction={action} />);
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(action).toHaveBeenCalledWith(expect.objectContaining({ id: "dev-1" }), "start");
+    expect(action).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "dev-1" }),
+      "start",
+      expect.any(Function),
+    );
   });
 });

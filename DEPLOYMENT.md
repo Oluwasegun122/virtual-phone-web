@@ -2,14 +2,14 @@
 
 ## What is and is not ready
 
-The repository now has a code path for a private Vercel web app, a Railway API/control plane, and a separate Linux Android worker. The worker must run on a host with Android Emulator and working KVM acceleration; Railway is not the emulator host.
+The repository now has a code path for a private Vercel web app, a Railway API/control plane, and a separate Android worker. The worker can run on your existing Windows PC, which already has the Android SDK and AVD, or on a separate Linux/KVM VM. Railway is not the emulator host.
 
-This is deployment configuration, not a deployed service. No Railway project, Vercel project, KVM VM, provider account, phone number, or paid service has been created or tested. Complete a production deployment only after configuring the secrets and infrastructure below.
+This is deployment configuration, not a deployed service. No Railway project, Vercel project, cloud VM, provider account, phone number, or paid service has been created or tested. The Windows click-to-connect launcher is provided, but has not yet been tested against a live Railway API.
 
 | Capability | Cloud status |
 | --- | --- |
 | Owner-only web sign-in | Implemented; automated tests, production build, and live deployment still need verification |
-| Device lifecycle and browser screen/input API | Routed through the cloud worker; real cloud-worker operation is unverified |
+| Device lifecycle and browser screen/input API | Routed through the cloud worker; live cloud-worker operation is unverified |
 | Worker offline behavior | Fails closed; API queue is in memory and requires one Railway API replica |
 | SQLite persistence | Requires a Railway Volume mounted at `/app/data` |
 | APK upload and file transfer | Unsupported in cloud-worker mode; local staging paths are not shared with the worker |
@@ -22,7 +22,7 @@ Do not set `NEXT_PUBLIC_API_URL` in the Vercel production environment. An empty 
 
 - A Vercel account for the Next.js web app.
 - A Railway account for the API/control plane and a persistent Volume.
-- A separate Linux VM with x86_64 CPU virtualization, `/dev/kvm`, Android SDK command-line tools, Android Emulator, a compatible x86_64 system image, and a JDK. Confirm that the VM provider permits nested/accelerated virtualization before paying for it.
+- One Android worker host: easiest is your existing Windows PC with the Android SDK and AVD already configured. Keep it powered on and connected to the internet while using the cloud phone. Alternatively, use a Linux VM with Android Emulator and working `/dev/kvm`.
 - Node.js 22 for local build checks and the worker.
 - Three independently generated secrets: `API_PROXY_SECRET`, `WORKER_TOKEN`, and `SESSION_SECRET`. Generate a secret locally, for example:
 
@@ -34,7 +34,7 @@ Do not set `NEXT_PUBLIC_API_URL` in the Vercel production environment. An empty 
 
 ## Railway API
 
-1. Deploy the repository root using the included `railway.json`. It selects `services/api/Dockerfile`.
+1. Import `https://github.com/Oluwasegun122/virtual-phone` into Railway. The included `railway.json` selects `services/api/Dockerfile`.
 2. Add a Railway Volume mounted at `/app/data`; the database path is `/app/data/vatural-phone.sqlite`.
 3. Configure these Railway variables:
 
@@ -59,7 +59,7 @@ Do not set `NEXT_PUBLIC_API_URL` in the Vercel production environment. An empty 
 
 ## Vercel web app
 
-1. Import the same repository into Vercel and set the project Root Directory to `apps/web`. Keep the repository root lockfile/workspaces available during install and build.
+1. Import the separate frontend repository, `https://github.com/Oluwasegun122/virtual-phone-web`, into Vercel and set its Root Directory to `apps/web`. Keep the repository root lockfile/workspaces available during install and build.
 2. Use Node.js 22 and the default Next.js production build.
 3. Set these server/runtime and build environment variables:
 
@@ -75,21 +75,24 @@ Do not set `NEXT_PUBLIC_API_URL` in the Vercel production environment. An empty 
 4. Set Railway's `WEB_URL` to the exact Vercel production origin. If using a custom domain, use that domain consistently on both sides.
 5. Redeploy after setting environment variables. Test the owner login, session expiry/logout, device operations, and API error paths before sharing the URL.
 
-## Linux Android worker
+## Windows PC worker (recommended for the first run)
 
-1. Use a provider/VM with `/dev/kvm` and verify Android Emulator can use KVM acceleration. Do not assume that a general-purpose Railway service can run the emulator.
-2. Install and configure the Android SDK, Emulator, required platform tools/system image, and JDK on that VM. Set `ANDROID_SDK_ROOT` and `JAVA_HOME` for the worker process.
-3. Check out the repository on the VM, install the repository's locked Node dependencies, then set:
+This uses the Android SDK and AVD on your Windows PC. The PC must stay awake and online whenever you want the cloud dashboard to control the phone. The launcher changes environment variables only for the worker process; it does not change Windows settings.
 
-   | Variable | Value |
-   | --- | --- |
-   | `WORKER_CONTROL_URL` | Railway API HTTPS origin |
-   | `WORKER_TOKEN` | Same private worker token as Railway |
-   | `ANDROID_SDK_ROOT` | SDK directory on the VM |
-   | `JAVA_HOME` | JDK directory on the VM |
+1. Use your existing backend repository checkout on Windows. If you do not already have it, download/clone `https://github.com/Oluwasegun122/virtual-phone` and install Node.js 22.
+2. Copy `.env.example` to `.env` once, then set `API_ORIGIN` (or `WORKER_CONTROL_URL`) to the Railway HTTPS origin and `WORKER_TOKEN` to the exact Railway worker token. If `WORKER_CONTROL_URL` is blank, the launcher reuses `API_ORIGIN`. Keep `.env` private; it is ignored by Git. Set `ANDROID_SDK_ROOT` if your SDK is not under `%LOCALAPPDATA%\Android\Sdk`. Set `JAVA_HOME` if Java is not discoverable from `PATH`.
+3. If this checkout has no `node_modules` folder, run `npm ci` once from the repository folder.
+4. Double-click `scripts/Install-Worker-Startup.cmd` once. It adds a shortcut to your Windows user Startup folder and starts the worker hidden now. This is the one-time local setup; no command prompt is needed each time afterward.
+5. After signing in to Windows, the worker starts automatically. Use Create phone / Start from the website; it waits up to five minutes for the worker and required host capacity. The PC must stay awake and online.
+6. Check `logs/cloud-worker.out.log` for `Android worker registered with control plane.` and `logs/cloud-worker.err.log` if it does not connect. Double-click `scripts/Uninstall-Worker-Startup.cmd` to remove auto-start and stop the managed worker.
 
-4. Start it with `npm run start:worker`. The worker makes outbound HTTPS requests; it does not expose ADB publicly. Keep the token secret and restrict VM access.
-5. Confirm the API reports the worker online before creating or starting a device. Provisioning depends on an installed compatible Android system image and sufficient VM memory, disk, and CPU.
+The worker uses outbound HTTPS requests and does not expose ADB publicly. Do not send the worker token to anyone. The Windows worker does not need a public IP address. Auto-start runs only for your Windows user sign-in; it does not run before you sign in or if the PC is powered off.
+
+## Linux/KVM worker (optional)
+
+1. Use a provider/VM with `/dev/kvm` and verify Android Emulator can use KVM acceleration before paying for the VM.
+2. Install/configure Android SDK tools, a compatible system image, and JDK. Check out `https://github.com/Oluwasegun122/virtual-phone`, install Node.js 22 and dependencies, then configure `WORKER_CONTROL_URL`, `WORKER_TOKEN`, `ANDROID_SDK_ROOT`, and `JAVA_HOME`.
+3. Start with `npm run start:worker` and confirm the API reports the worker online.
 
 ## SMS and voice: current boundary
 

@@ -82,4 +82,24 @@ describe("Dashboard key states", () => {
     expect(screen.getByText("Start gate (applies to new starts):")).toBeInTheDocument();
     expect(screen.queryByText(/Refusing start:/)).not.toBeInTheDocument();
   });
+
+  it("explains that the PC worker must connect before cloud phone actions can run", async () => {
+    vi.mocked(api).mockImplementation(async (path: string) => {
+      if (path === "/api/devices") return { devices: [] } as never;
+      if (path === "/api/host") return {
+        ram: { availableMb: 0, freeMb: 0, totalMb: 0 },
+        disk: { freeMb: 0 },
+        thresholds: { freeRamMb: 500, freeDiskMb: 3072, maxConcurrentDevices: 1 },
+        startAllowed: false,
+        reason: "Android worker is offline.",
+        worker: { online: false },
+      } as never;
+      throw new Error(`Unexpected ${path}`);
+    });
+
+    render(<Dashboard />);
+
+    expect(await screen.findByText("PC worker offline")).toBeInTheDocument();
+    expect(screen.getByText(/Configure it to start automatically when you sign in/)).toBeInTheDocument();
+  });
 });
